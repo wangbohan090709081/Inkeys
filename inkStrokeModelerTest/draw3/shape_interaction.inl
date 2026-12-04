@@ -35,9 +35,16 @@ namespace
 			{ EditLayout::Arc,true }, { EditLayout::Arc,true },
 			{ EditLayout::Box,false,true }, { EditLayout::Cube,false,true,true },
 			{ EditLayout::EllipticSolid,false,true }, { EditLayout::EllipticSolid,false,true },
-			{ EditLayout::PolygonSolid,false,true,true }, { EditLayout::PolygonSolid,false,true,true }
+			{ EditLayout::PolygonSolid,false,true,true }, { EditLayout::PolygonSolid,false,true,true },
+			// 坐标与函数：拖两端重设定义域与值域，旋转把手沿用平面图形语义。
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true },
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true },
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true },
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true },
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true },
+			{ EditLayout::Endpoints,true }, { EditLayout::Endpoints,true }
 		};
-		static_assert(sizeof(models) / sizeof(models[0]) == static_cast<size_t>(PresetKind::Pyramid) + 1);
+		static_assert(sizeof(models) / sizeof(models[0]) == static_cast<size_t>(PresetKind::Logarithmic) + 1);
 		if (shape.construction) return models[static_cast<size_t>(shape.construction->tool.preset)];
 		switch (shape.kind)
 		{
@@ -135,9 +142,9 @@ namespace
 ToolCapabilities GetToolCapabilities(PresetKind preset) noexcept
 {
 	ToolCapabilities result;
-	result.enabled = preset <= PresetKind::Pyramid;
+	result.enabled = preset <= PresetKind::Logarithmic;
 	result.points = preset == PresetKind::Polyline || preset == PresetKind::Polygon;
-	result.multiStage = preset >= PresetKind::Polyline && result.enabled;
+	result.multiStage = preset >= PresetKind::Polyline && result.enabled && !IsCoordinateFunction(preset);
 	result.fill = result.enabled && preset != PresetKind::Line && preset != PresetKind::Arrow &&
 		preset != PresetKind::Polyline && preset != PresetKind::Arc && preset < PresetKind::Cuboid;
 	result.regularSides = preset == PresetKind::RegularPolygon || preset == PresetKind::Prism || preset == PresetKind::Pyramid;
@@ -146,6 +153,7 @@ ToolCapabilities GetToolCapabilities(PresetKind preset) noexcept
 CreationMode DefaultCreationMode(PresetKind preset) noexcept
 {
 	if (preset == PresetKind::Polyline || preset == PresetKind::Polygon) return CreationMode::Points;
+	if (IsCoordinateFunction(preset)) return CreationMode::Drag;
 	if (preset >= PresetKind::Arc) return CreationMode::MultiStage;
 	if (preset == PresetKind::Circle || preset == PresetKind::RegularPolygon) return CreationMode::CenterRadius;
 	return CreationMode::Drag;
@@ -502,7 +510,7 @@ std::optional<ShapeObject> RotateShape(const ShapeObject& before, float radians,
 	const BuildOptions& options, std::string* error)
 {
 	if (!Validate(before) || revision <= before.revision || !Finite(radians) ||
-		(before.construction && before.construction->tool.preset >= PresetKind::Cuboid))
+		(before.construction && IsSolidPreset(before.construction->tool.preset)))
 	{ SetError(error,"invalid rotation"); return std::nullopt; }
 	auto shape = PromoteShape(before,options);
 	const auto bounds = LocalShapeBounds(shape,options);
@@ -520,7 +528,7 @@ std::optional<ShapeObject> TransformShapeGesture(const ShapeObject& before, Vec2
 	if (!Validate(before) || revision <= before.revision || !Finite(pivot) || !Finite(translation) ||
 		!Finite(scale) || scale <= .001f || !Finite(rotation))
 	{ SetError(error,"invalid gesture transform"); return std::nullopt; }
-	if (before.construction && before.construction->tool.preset >= PresetKind::Cuboid) rotation = 0;
+	if (before.construction && IsSolidPreset(before.construction->tool.preset)) rotation = 0;
 	Transform motion;
 	motion.m11 = motion.m22 = scale * std::cos(rotation);
 	motion.m12 = scale * std::sin(rotation); motion.m21 = -motion.m12;
@@ -747,7 +755,7 @@ std::optional<ShapeObject> ConstructionSession::Generate(Vec2 down, Vec2 end, bo
 	if (!capabilities.multiStage) return MakePresetShape(tool_, down, end, style_, id_, revision_, error);
 	if (!confirmed_)
 	{
-		if (tool_.preset >= PresetKind::Cuboid) return SolidBasePreview(tool_,down,end,style_,id_,revision_,error);
+		if (IsSolidPreset(tool_.preset)) return SolidBasePreview(tool_,down,end,style_,id_,revision_,error);
 		ToolSpec base = tool_;
 		base.preset = PresetKind::Circle;
 		base.creationMode = DefaultCreationMode(base.preset); base.rectangleCornerRadius = 0;

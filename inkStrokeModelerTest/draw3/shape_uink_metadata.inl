@@ -146,7 +146,7 @@ namespace
 		const auto* tool = toolValue ? std::get_if<ShapeMap>(&toolValue->value) : nullptr;
 		uint64_t sides = 0;
 		if (!tool || tool->size() != 7u || !ShapeUniqueKeys(*tool) ||
-			!ShapeEnum(*tool, "preset", construction.tool.preset, uint64_t(shapes::PresetKind::Pyramid)) ||
+			!ShapeEnum(*tool, "preset", construction.tool.preset, uint64_t(shapes::PresetKind::Logarithmic)) ||
 			!ShapeEnum(*tool, "creationMode", construction.tool.creationMode, uint64_t(shapes::CreationMode::Parameters)) ||
 			!ShapeUnsigned(ShapeFind(*tool, "sides"), sides) || sides < shapes::kMinRegularSides ||
 			sides > shapes::kMaxRegularSides ||

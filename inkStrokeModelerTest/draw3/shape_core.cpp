@@ -52,15 +52,17 @@ namespace
 			static_cast<uint32_t>(s.linePattern) <= static_cast<uint32_t>(LinePattern::DashDot) &&
 			static_cast<uint8_t>(s.auxiliary) <= 7;
 	}
-	#include "shape_presets.inl"
+	#include "shape_coordinate.inl"
+#include "shape_presets.inl"
 	bool ExpandPreset(const Construction& c, const ShapeStyle& style, ShapeObject& out, std::string& error)
 	{
 		const auto& tool = c.tool;
-		if (static_cast<uint32_t>(tool.preset) > static_cast<uint32_t>(PresetKind::Pyramid) ||
+		if (static_cast<uint32_t>(tool.preset) > static_cast<uint32_t>(PresetKind::Logarithmic) ||
 			tool.sides < kMinRegularSides || tool.sides > kMaxRegularSides ||
 			((tool.preset == PresetKind::Prism || tool.preset == PresetKind::Pyramid) && tool.sides > kMaxSolidSides) || !Finite(tool.rectangleCornerRadius) || tool.rectangleCornerRadius < 0 ||
 			!Finite(c.start) || !Finite(c.end) || !ValidPlanarConstraint(tool))
 		{ error = "invalid construction parameters"; return false; }
+		if (IsCoordinateFunction(tool.preset)) return ExpandCoordinateFunction(c, style, out, error, .25f);
 		if (tool.preset >= PresetKind::Polyline) return ExpandAdvanced(c, style, out, error);
 		if (!std::holds_alternative<std::monostate>(c.parameters) && !std::holds_alternative<VertexConstruction>(c.parameters))
 		{ error = "unexpected planar parameters"; return false; }
@@ -457,7 +459,7 @@ ValidationResult Validate(const ShapeObject& object, const Registry& registry)
 		if ((object.construction->tool.preset == PresetKind::RegularPolygon ||
 			object.construction->tool.preset == PresetKind::Cube) && !Similarity(object.transform))
 			return { "regular polygon requires uniform orthogonal transform" };
-		if (object.construction->tool.preset >= PresetKind::Cuboid && (object.transform.m12 != 0 || object.transform.m21 != 0 || std::abs(object.transform.m11) != std::abs(object.transform.m22))) return { "solid requires fixed textbook projection" };
+		if (IsSolidPreset(object.construction->tool.preset) && (object.transform.m12 != 0 || object.transform.m21 != 0 || std::abs(object.transform.m11) != std::abs(object.transform.m22))) return { "solid requires fixed textbook projection" };
 		if (!SameParts(object,expected)) return { "construction does not match derived parts" };
 	}
 	if (object.legacyKind != LegacyKind::None)

@@ -195,6 +195,7 @@ bool ExpandAdvanced(const Construction& c, const ShapeStyle& style, ShapeObject&
 	std::string& error, float tolerance = .25f)
 {
 	const auto p = c.tool.preset;
+	if (IsCoordinateFunction(p)) return ExpandCoordinateFunction(c, style, out, error, tolerance);
 	const bool points = p == PresetKind::Polyline || p == PresetKind::Polygon;
 	if (c.tool.creationMode != (points ? CreationMode::Points : CreationMode::MultiStage))
 	{ error = "unsupported advanced creation mode"; return false; }
