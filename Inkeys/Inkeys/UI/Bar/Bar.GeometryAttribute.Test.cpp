@@ -322,11 +322,11 @@ namespace Inkeys::UI::Bar
 		expect(!owner.geometryAttribute.Active(), "content transition settles before next timer");
 
 		const auto disabledOpacity = [&] { return BarThemeMaterial::DisabledContentOpacity(owner.barStyle.darkStyle ? 0.0 : 1.0); };
-		expect(catalog.size() == 35 && GeometryImplementedCategoryCount == 20 && GeometryControlCount == 70, "35 catalog tools, 20 enabled presets and derived parameter/segment controls");
+		expect(catalog.size() == 35 && GeometryImplementedCategoryCount == 32 && GeometryControlCount == 70, "35 catalog tools, 32 enabled presets and derived parameter/segment controls");
 		for (int i = 0; i < GeometryCategoryCount; ++i)
 		{
 			expect(catalog[i].key && catalog[i].resource && !ShapeCategoryLabel(i).empty(), "every catalog entry has stable UI key resource and label");
-			expect(catalog[i].preset.has_value() == (i < 14 || (i >= 17 && i < 23)), "future catalog tools do not invent business preset mappings");
+			expect(catalog[i].preset.has_value() == (i < 14 || (i >= 17 && i < 35)), "future catalog tools do not invent business preset mappings");
 			for (int j = 0; j < i; ++j) expect(std::wstring(catalog[i].key) != catalog[j].key, "catalog UI keys are unique");
 		}
 

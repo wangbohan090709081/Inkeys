@@ -146,18 +146,18 @@ namespace Inkeys::UI::Bar
 			{L"cone",L"barShapeCone",t.ConeLabel,L"圆锥",PresetKind::Cone,ShapeToolbarCategory::Solid},
 			{L"prism",L"barShapePrism",t.PrismLabel,L"棱柱",PresetKind::Prism,ShapeToolbarCategory::Solid},
 			{L"pyramid",L"barShapePyramid",t.PyramidLabel,L"棱锥",PresetKind::Pyramid,ShapeToolbarCategory::Solid},
-			{L"numberLine",L"barShapeNumberLine",t.NumberLineLabel,L"数轴",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"cartesian",L"barShapeCartesian",t.CartesianLabel,L"直角坐标系",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"grid",L"barShapeGrid",t.GridLabel,L"网格",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"coordinatePoint",L"barShapeCoordinatePoint",t.CoordinatePointLabel,L"坐标点",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"parabola",L"barShapeParabola",t.ParabolaLabel,L"抛物线",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"reciprocal",L"barShapeReciprocal",t.ReciprocalLabel,L"反比例",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"hyperbola",L"barShapeHyperbola",t.HyperbolaLabel,L"双曲线",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"sine",L"barShapeSine",t.SineLabel,L"正弦",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"cosine",L"barShapeCosine",t.CosineLabel,L"余弦",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"tangent",L"barShapeTangent",t.TangentLabel,L"正切",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"exponential",L"barShapeExponential",t.ExponentialLabel,L"指数",std::nullopt,ShapeToolbarCategory::CoordinateFunction},
-			{L"logarithmic",L"barShapeLogarithmic",t.LogarithmicLabel,L"对数",std::nullopt,ShapeToolbarCategory::CoordinateFunction}
+			{L"numberLine",L"barShapeNumberLine",t.NumberLineLabel,L"数轴",PresetKind::NumberLine,ShapeToolbarCategory::CoordinateFunction},
+			{L"cartesian",L"barShapeCartesian",t.CartesianLabel,L"直角坐标系",PresetKind::Cartesian,ShapeToolbarCategory::CoordinateFunction},
+			{L"grid",L"barShapeGrid",t.GridLabel,L"网格",PresetKind::Grid,ShapeToolbarCategory::CoordinateFunction},
+			{L"coordinatePoint",L"barShapeCoordinatePoint",t.CoordinatePointLabel,L"坐标点",PresetKind::CoordinatePoint,ShapeToolbarCategory::CoordinateFunction},
+			{L"parabola",L"barShapeParabola",t.ParabolaLabel,L"抛物线",PresetKind::Parabola,ShapeToolbarCategory::CoordinateFunction},
+			{L"reciprocal",L"barShapeReciprocal",t.ReciprocalLabel,L"反比例",PresetKind::Reciprocal,ShapeToolbarCategory::CoordinateFunction},
+			{L"hyperbola",L"barShapeHyperbola",t.HyperbolaLabel,L"双曲线",PresetKind::Hyperbola,ShapeToolbarCategory::CoordinateFunction},
+			{L"sine",L"barShapeSine",t.SineLabel,L"正弦",PresetKind::Sine,ShapeToolbarCategory::CoordinateFunction},
+			{L"cosine",L"barShapeCosine",t.CosineLabel,L"余弦",PresetKind::Cosine,ShapeToolbarCategory::CoordinateFunction},
+			{L"tangent",L"barShapeTangent",t.TangentLabel,L"正切",PresetKind::Tangent,ShapeToolbarCategory::CoordinateFunction},
+			{L"exponential",L"barShapeExponential",t.ExponentialLabel,L"指数",PresetKind::Exponential,ShapeToolbarCategory::CoordinateFunction},
+			{L"logarithmic",L"barShapeLogarithmic",t.LogarithmicLabel,L"对数",PresetKind::Logarithmic,ShapeToolbarCategory::CoordinateFunction}
 		}};
 		return catalog;
 	}

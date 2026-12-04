@@ -432,7 +432,7 @@ namespace Inkeys::UI::Bar
 	wstring ShapePlanarConstraintLabel(draw3::shapes::PlanarConstraint constraint);
 	bool ApplyBarThicknessPresetIfRevision(int preset, std::uint64_t revision, bool save = true);
 	// 目录属于UI层；没有真实preset的未来工具只占位，不能进入业务状态或文档。
-	inline constexpr int GeometryCategoryCount = 35, GeometryImplementedCategoryCount = 20;
+	inline constexpr int GeometryCategoryCount = 35, GeometryImplementedCategoryCount = 32;
 	inline constexpr int GeometryCircleCenter = GeometryCategoryCount, GeometryCircleBox = GeometryCircleCenter + 1;
 	inline constexpr int GeometrySidesBegin = GeometryCircleBox + 1, GeometrySidesCount = 12;
 	inline constexpr int GeometryAuxBegin = GeometrySidesBegin + GeometrySidesCount;

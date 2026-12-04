@@ -1200,7 +1200,7 @@ namespace Inkeys::UI::Bar
 			{
 				// 圆在任意平面角度下镜像外观不变；其余预设保留屏幕轴翻转。
 			wanted[id] = id == Color || id == Finish || ((id == FlipHorizontal || id == FlipVertical) && preset != PresetKind::Circle) || (id >= Style && id<Pattern && showStyle) || (id >= Pattern && id<Sides && showStroke)
-					|| ((id == Rotate45 || id == Rotate90) && preset != PresetKind::Circle && preset < PresetKind::Cuboid)
+					|| ((id == Rotate45 || id == Rotate90) && preset != PresetKind::Circle && !IsSolidPreset(preset))
 					|| (id == SidesEntry && capabilities.regularSides) || (id >= Aux && id<Aux+3 && showStroke && (SupportedAuxiliary(preset)&AuxiliaryBits[id-Aux]) != Auxiliary::None)
 					|| (id >= TriangleMode && id<TriangleMode+3 && preset == PresetKind::Triangle) || (id == TrapezoidMode && (preset == PresetKind::Trapezoid || preset == PresetKind::Prism || preset == PresetKind::Pyramid));
 				buttons[id]->hide = !wanted[id];
@@ -2546,7 +2546,7 @@ namespace Inkeys::UI::Bar
 				if (!p.constructionGesture && (p.handle==EditHandleId::Body || p.handle==EditHandleId::Center))
 				{
 					const auto preset=EditorPreset(*frame.snapshot->object);
-					p.contacts.Add(key,rawPoint,preset<PresetKind::Cuboid || preset>PresetKind::Pyramid);
+					p.contacts.Add(key,rawPoint,!IsSolidPreset(preset));
 					addPredictor(rawPoint);
 				}
 				else addPredictor({rawPoint.x-p.pointerOffset.x,rawPoint.y-p.pointerOffset.y});
@@ -2892,7 +2892,7 @@ namespace Inkeys::UI::Bar
 		style.contentOpacity = 100;
 
 		for (bool dark : {false, true}) for (const wchar_t* language : {L"zh-CN", L"zh-TW", L"en-US"}) for (float scale : {.75f, 1.f, 1.5f,
-			2.f}) for (unsigned presetIndex = 0; presetIndex <= static_cast<unsigned>(PresetKind::Pyramid); ++presetIndex)
+			2.f}) for (unsigned presetIndex = 0; presetIndex <= static_cast<unsigned>(PresetKind::Logarithmic); ++presetIndex)
 		{
 			++scenes;
 			style.darkStyle = dark;
@@ -2915,7 +2915,7 @@ namespace Inkeys::UI::Bar
 				{280*scale, 280*scale}, {180*scale, 200*scale}}};
 			else if (preset == PresetKind::Arc || preset == PresetKind::Sector) construction.parameters = ArcConstruction{4.3f};
 			else if (preset == PresetKind::Cuboid || preset == PresetKind::Cube) construction.parameters = SolidConstruction{-120*scale,{120*scale,120*scale}};
-			else if (preset >= PresetKind::Cylinder) construction.parameters = SolidConstruction{-120*scale,{120*scale,120*scale}};
+			else if (IsSolidPreset(preset)) construction.parameters = SolidConstruction{-120*scale,{120*scale,120*scale}};
 			ObjectId id{};
 			id[0] = 1;
 			id[1] = static_cast<unsigned char>(presetIndex+1);
@@ -2941,7 +2941,7 @@ namespace Inkeys::UI::Bar
 			expect(std::count_if(snapshot->handles.begin(), snapshot->handles.end(), [](const EditHandle& h)
 			{
 				return h.kind == EditHandleKind::Scale;
-			}) == (preset >= PresetKind::Cuboid ? 4 : 0), "only solids expose four frame corners; planar frames have no scale handles");
+			}) == (IsSolidPreset(preset) ? 4 : 0), "only solids expose four frame corners; planar frames have no scale handles");
 			ShapeEditorSurface scene;
 			std::vector<ShapeUiAction> actions;
 			scene.SetActionSink([&](const auto& action)
@@ -3543,7 +3543,7 @@ namespace Inkeys::UI::Bar
 			const auto uiRotate=std::find_if(uiHandles.begin(),uiHandles.end(),[](const auto& h){return h.kind==EditHandleKind::Rotate;});
 			const auto uiMove=std::find_if(uiHandles.begin(),uiHandles.end(),[](const auto& h){return h.kind==EditHandleKind::Move;});
 			if(uiRotate!=uiHandles.end()) expect(uiMove!=uiHandles.end()&&std::abs(std::hypot(uiMove->position.x-uiRotate->position.x,uiMove->position.y-uiRotate->position.y)-20*scale)<.01,"planar capsule has separate aligned rotate and move halves");
-			if(preset>=PresetKind::Cuboid) expect(uiRotate==uiHandles.end()&&uiMove!=uiHandles.end(),"fixed projection solid exposes movement without two-dimensional rotation");
+			if(IsSolidPreset(preset)) expect(uiRotate==uiHandles.end()&&uiMove!=uiHandles.end(),"fixed projection solid exposes movement without two-dimensional rotation");
 			const auto visibleHandles = scene.impl_->presented.visualHandles;
 			for (const auto& h : visibleHandles)
 			{
@@ -3714,13 +3714,13 @@ namespace Inkeys::UI::Bar
 				expect(!scene.impl_->buttons[id]->icon.svg.GetVal().empty(),"flip button uses embedded dedicated icon");
 			}
 			for (unsigned id : {Rotate45,Rotate90}) {
-				expect(scene.impl_->memberWanted[id] == (preset!=PresetKind::Circle && preset<PresetKind::Cuboid),"rotation is visible only for non-circle planar presets");
+				expect(scene.impl_->memberWanted[id] == (preset!=PresetKind::Circle && !IsSolidPreset(preset)),"rotation is visible only for non-circle planar presets");
 				actions.clear(); scene.impl_->Activate(id,scene.impl_->presented,{});
 				expect(actions.size()==1 && actions.back().kind==(id==Rotate45 ? ShapeUiActionKind::Rotate45Clockwise : ShapeUiActionKind::Rotate90Clockwise),"rotation button publishes its distinct property action");
 				expect(!scene.impl_->buttons[id]->icon.svg.GetVal().empty(),"rotation button uses its embedded dedicated icon");
 				if (scene.impl_->memberWanted[id]) expect(scene.impl_->y[id].tar==scene.impl_->y[Finish].tar && scene.impl_->x[id].tar>scene.impl_->x[FlipVertical].tar && scene.impl_->x[id].tar<scene.impl_->x[Finish].tar,"rotation follows flips on the bottom row before Finish");
 			}
-			expect(ToolbarItems.back()==Finish && (preset==PresetKind::Circle || preset>=PresetKind::Cuboid || scene.impl_->x[Rotate45].tar<scene.impl_->x[Rotate90].tar),"45 then 90 then Finish preserves explicit toolbar order");
+			expect(ToolbarItems.back()==Finish && (preset==PresetKind::Circle || IsSolidPreset(preset) || scene.impl_->x[Rotate45].tar<scene.impl_->x[Rotate90].tar),"45 then 90 then Finish preserves explicit toolbar order");
 			expect(scene.impl_->twoRows && scene.impl_->y[Finish].tar>scene.impl_->y[Color].tar && (preset==PresetKind::Circle || scene.impl_->x[Finish].tar>scene.impl_->x[FlipVertical].tar),"two-row toolbar places finish after both flips on the bottom row");
 			scene.ReleaseDeviceResources();
 			expect(SUCCEEDED(scene.EnsureDeviceResources(RenderPipeline::GetDeviceEpoch())), "editor device resources rebuild");
