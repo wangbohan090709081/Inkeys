@@ -16,4 +16,14 @@
 			BeforeTargets="SetModuleDependencies;ScanDependenciesPerFile;ScanDependencies"
 			DependsOnTargets="VcpkgInstallManifestDependencies"
 			Condition="'$(MSBuildProjectExtension)'=='.vcxproj' and '$(VcpkgEnabled)' == 'true' and '$(VcpkgEnableManifest)' == 'true' and '$(VcpkgManifestInstall)' != 'false'" />
+
+	<!-- 4) 兼容较新的 MSVC STL：在 C++20 下 std::atomic_load/store 的 shared_ptr 重载
+	     已被标记为 deprecated，新版本工具链会将其升级为 error C4996，这里统一抑制。 -->
+	<Target Name="InkeysSilenceCxx20DeprecatedSharedPtrAtomic" BeforeTargets="ClCompile">
+		<ItemGroup>
+			<ClCompile>
+				<PreprocessorDefinitions>%(PreprocessorDefinitions);_SILENCE_CXX20_OLD_SHARED_PTR_ATOMIC_SUPPORT_DEPRECATION_WARNING;_SILENCE_ALL_CXX20_DEPRECATION_WARNINGS</PreprocessorDefinitions>
+			</ClCompile>
+		</ItemGroup>
+	</Target>
 </Project>
