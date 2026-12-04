@@ -32,7 +32,19 @@ namespace draw3::shapes
 	enum class Kind : uint32_t { Line, Rectangle, Circle, Ellipse, Polyline, Polygon, Compound };
 	enum class CreationMode : uint32_t { Drag, CenterRadius, Points, MultiStage, Parameters };
 	enum class PresetKind : uint32_t { Line, Arrow, Rectangle, RoundedRectangle, Circle, Ellipse, Triangle, Parallelogram, Rhombus, Trapezoid, RegularPolygon,
-		Polyline, Polygon, Arc, Sector, Cuboid, Cube, Cylinder, Cone, Prism, Pyramid };
+		Polyline, Polygon, Arc, Sector, Cuboid, Cube, Cylinder, Cone, Prism, Pyramid,
+		// 坐标与函数：以 start..end 矩形同时给出定义域与值域，拖拽两端重采样。
+		NumberLine, Cartesian, Grid, CoordinatePoint, Parabola, Reciprocal, Hyperbola,
+		Sine, Cosine, Tangent, Exponential, Logarithmic };
+	// 立体预设要求固定轴测投影，坐标与函数是平面图形，两者需要明确区分。
+	inline constexpr bool IsSolidPreset(PresetKind preset) noexcept
+	{
+		return preset >= PresetKind::Cuboid && preset <= PresetKind::Pyramid;
+	}
+	inline constexpr bool IsCoordinateFunction(PresetKind preset) noexcept
+	{
+		return preset >= PresetKind::NumberLine && preset <= PresetKind::Logarithmic;
+	}
 	inline constexpr uint32_t kMinRegularSides = 3, kMaxRegularSides = 14, kMaxSolidSides = 8;
 	enum class FillMode : uint32_t { Outline, Fill, OutlineAndFill };
 	enum class PlanarConstraint : uint32_t { Free, Isosceles, Equilateral };
