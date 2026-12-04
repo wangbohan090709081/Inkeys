@@ -2541,7 +2541,7 @@ bool RestoreToolAfterShapeEditing(std::uint8_t workspace, std::uint64_t entryEpo
 static bool SetShapeModeSelectImpl(ShapeModeSelectEnum shape,
 	const std::uint64_t* expectedRevision)
 {
-	if (static_cast<unsigned>(shape) > static_cast<unsigned>(ShapeModeSelectEnum::IdtShapePyramid1))
+	if (static_cast<unsigned>(shape) > static_cast<unsigned>(ShapeModeSelectEnum::IdtShapeLogarithmic1))
 		return false;
 	{
 		std::scoped_lock lock(stateModeTransitionMutex);
@@ -2607,6 +2607,18 @@ draw3::shapes::ToolSpec GetShapeToolSpec(const StateModeClass& snapshot) noexcep
 	case ShapeModeSelectEnum::IdtShapeCone1: result.preset = PresetKind::Cone; break;
 	case ShapeModeSelectEnum::IdtShapePrism1: result.preset = PresetKind::Prism; break;
 	case ShapeModeSelectEnum::IdtShapePyramid1: result.preset = PresetKind::Pyramid; break;
+	case ShapeModeSelectEnum::IdtShapeNumberLine1: result.preset = PresetKind::NumberLine; break;
+	case ShapeModeSelectEnum::IdtShapeCartesian1: result.preset = PresetKind::Cartesian; break;
+	case ShapeModeSelectEnum::IdtShapeGrid1: result.preset = PresetKind::Grid; break;
+	case ShapeModeSelectEnum::IdtShapeCoordinatePoint1: result.preset = PresetKind::CoordinatePoint; break;
+	case ShapeModeSelectEnum::IdtShapeParabola1: result.preset = PresetKind::Parabola; break;
+	case ShapeModeSelectEnum::IdtShapeReciprocal1: result.preset = PresetKind::Reciprocal; break;
+	case ShapeModeSelectEnum::IdtShapeHyperbola1: result.preset = PresetKind::Hyperbola; break;
+	case ShapeModeSelectEnum::IdtShapeSine1: result.preset = PresetKind::Sine; break;
+	case ShapeModeSelectEnum::IdtShapeCosine1: result.preset = PresetKind::Cosine; break;
+	case ShapeModeSelectEnum::IdtShapeTangent1: result.preset = PresetKind::Tangent; break;
+	case ShapeModeSelectEnum::IdtShapeExponential1: result.preset = PresetKind::Exponential; break;
+	case ShapeModeSelectEnum::IdtShapeLogarithmic1: result.preset = PresetKind::Logarithmic; break;
 	default: result.preset = PresetKind::Line; break;
 	}
 	result.rightSolid = result.preset == PresetKind::Prism ? snapshot.Shape.prismRight : result.preset == PresetKind::Pyramid ? snapshot.Shape.pyramidRight : false;
@@ -2625,7 +2637,8 @@ bool IsOpenShapeTool(const StateModeClass& snapshot) noexcept
 {
 	const auto kind = GetShapeToolSpec(snapshot).preset;
 	return kind == draw3::shapes::PresetKind::Line || kind == draw3::shapes::PresetKind::Arrow ||
-		kind == draw3::shapes::PresetKind::Polyline || kind == draw3::shapes::PresetKind::Arc;
+		kind == draw3::shapes::PresetKind::Polyline || kind == draw3::shapes::PresetKind::Arc ||
+		draw3::shapes::IsCoordinateFunction(kind);
 }
 
 draw3::shapes::FillMode GetShapeFillMode(const StateModeClass& snapshot) noexcept
@@ -2723,6 +2736,18 @@ static std::optional<ShapeModeSelectEnum> ShapeModeForPreset(draw3::shapes::Pres
 	case PresetKind::Cone: mode = ShapeModeSelectEnum::IdtShapeCone1; break;
 	case PresetKind::Prism: mode = ShapeModeSelectEnum::IdtShapePrism1; break;
 	case PresetKind::Pyramid: mode = ShapeModeSelectEnum::IdtShapePyramid1; break;
+	case PresetKind::NumberLine: mode = ShapeModeSelectEnum::IdtShapeNumberLine1; break;
+	case PresetKind::Cartesian: mode = ShapeModeSelectEnum::IdtShapeCartesian1; break;
+	case PresetKind::Grid: mode = ShapeModeSelectEnum::IdtShapeGrid1; break;
+	case PresetKind::CoordinatePoint: mode = ShapeModeSelectEnum::IdtShapeCoordinatePoint1; break;
+	case PresetKind::Parabola: mode = ShapeModeSelectEnum::IdtShapeParabola1; break;
+	case PresetKind::Reciprocal: mode = ShapeModeSelectEnum::IdtShapeReciprocal1; break;
+	case PresetKind::Hyperbola: mode = ShapeModeSelectEnum::IdtShapeHyperbola1; break;
+	case PresetKind::Sine: mode = ShapeModeSelectEnum::IdtShapeSine1; break;
+	case PresetKind::Cosine: mode = ShapeModeSelectEnum::IdtShapeCosine1; break;
+	case PresetKind::Tangent: mode = ShapeModeSelectEnum::IdtShapeTangent1; break;
+	case PresetKind::Exponential: mode = ShapeModeSelectEnum::IdtShapeExponential1; break;
+	case PresetKind::Logarithmic: mode = ShapeModeSelectEnum::IdtShapeLogarithmic1; break;
 	default: return std::nullopt;
 	}
 	return mode;
@@ -2880,7 +2905,7 @@ int RunShapeToolStateProductionTest() noexcept
 			initial.Shape.ModeSelect = ShapeModeSelectEnum::IdtShapeRoundedRectangle1;
 			check(GetShapeToolSpec(initial).preset == PresetKind::Rectangle,"old rounded snapshot projects rectangle without rewriting stored mode");
 		}
-		for (unsigned i = 0; i <= static_cast<unsigned>(PresetKind::Pyramid); ++i)
+		for (unsigned i = 0; i <= static_cast<unsigned>(PresetKind::Logarithmic); ++i)
 		{
 			const auto preset = static_cast<PresetKind>(i);
 			(void)SetShapeToolPresetIfRevision(preset, StateModeTransitionRevision());

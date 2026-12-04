@@ -59,7 +59,19 @@ enum class ShapeModeSelectEnum
 	IdtShapeCylinder1,
 	IdtShapeCone1,
 	IdtShapePrism1,
-	IdtShapePyramid1
+	IdtShapePyramid1,
+	IdtShapeNumberLine1,
+	IdtShapeCartesian1,
+	IdtShapeGrid1,
+	IdtShapeCoordinatePoint1,
+	IdtShapeParabola1,
+	IdtShapeReciprocal1,
+	IdtShapeHyperbola1,
+	IdtShapeSine1,
+	IdtShapeCosine1,
+	IdtShapeTangent1,
+	IdtShapeExponential1,
+	IdtShapeLogarithmic1,
 };
 
 // 开放图形与闭合图形分别复用现有直线、矩形的颜色和宽度槽。
