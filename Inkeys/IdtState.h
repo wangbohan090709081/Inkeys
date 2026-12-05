@@ -17,6 +17,7 @@ enum class StateModeSelectEnum
 	IdtPen,
 	IdtEraser,
 	IdtShape,
+	IdtMarquee,
 
 	IdtTouchTest,
 	IdtClickThrough
@@ -277,6 +278,9 @@ enum class PptAnnotationTool : int { Pen = 1, Laser = 2, Highlighter = 3 };
 bool ChangeStateModeToPptAnnotation(PptAnnotationTool tool, std::uint64_t expectedRevision);
 bool ChangeStateModeToShape();
 bool RestoreToolAfterShapeEditing(std::uint8_t workspace, std::uint64_t entryEpoch);
+// 白板框选：只改变输入归属，不产墨迹；退出后恢复进入前的工具。
+bool ChangeStateModeToMarquee();
+bool ChangeStateModeToMarqueeFromButton();
 bool SetShapeModeSelect(ShapeModeSelectEnum shape);
 bool SetShapeModeSelectIfRevision(ShapeModeSelectEnum shape,
 	std::uint64_t expectedRevision);

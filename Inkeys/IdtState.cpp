@@ -46,6 +46,9 @@ namespace
 	std::optional<StateModeSelectEnum> shapeReturnMode;
 	Workspace shapeReturnWorkspace = Workspace::Desktop;
 	std::uint64_t shapeReturnEntryEpoch = 0;
+	// 白板框选：进入前的工具在退出时原样恢复。
+	std::optional<StateModeSelectEnum> marqueeReturnMode;
+	std::uint64_t marqueeReturnEntryEpoch = 0;
 	Workspace stateModeWorkspace = Workspace::Desktop;
 	std::array<std::optional<StateModeClass>, 3> workspaceStateModes;
 	// 工具身份按工作区保存，样式独立拥有；旧工作区不得反写全局宽色。
@@ -688,6 +691,9 @@ namespace
 		state.whiteboardStyle = whiteboardStyleToken;
 		state.selectionMode =
 			IsComputerInteractionMode(stateMode.StateModeSelect);
+		// 框选是白板专属的输入归属，必须与选择/穿透位分开，否则会被当平移或丢弃。
+		state.marqueeSelect =
+			stateMode.StateModeSelect == StateModeSelectEnum::IdtMarquee;
 		state.autoSaveEnabled = Inkeys::config.Drawing.AutoSave.Enable;
 		Inkeys::Drawing::Draw3::PublishProductState(state);
 		// 与工具同锁发布；可视化位由修订推导，因此每次工具变化都会同步更新 Draw3。
@@ -2537,6 +2543,65 @@ bool RestoreToolAfterShapeEditing(std::uint8_t workspace, std::uint64_t entryEpo
 	Inkeys::UI::Bar::RefreshToolState();
 	return true;
 }
+// 白板框选：只切换输入归属，工具与样式保持不变；退出时恢复进入前的工具。
+bool ChangeStateModeToMarquee()
+{
+	{
+		std::scoped_lock lock(stateModeTransitionMutex);
+		if (stateMode.StateModeSelect != StateModeSelectEnum::IdtMarquee)
+		{
+			marqueeReturnMode = stateMode.StateModeSelect == StateModeSelectEnum::IdtClickThrough
+				? StateModeSelectEnum::IdtPen : stateMode.StateModeSelect;
+			marqueeReturnEntryEpoch = stateModeTransitionRevision.load(std::memory_order_acquire);
+			stateMode.StateModeSelectTarget = StateModeSelectEnum::IdtMarquee;
+			stateMode.StateModeSelect = StateModeSelectEnum::IdtMarquee;
+			stateMode.StateModeSelectEcho = StateModeSelectEnum::IdtMarquee;
+			// lastAnnotationMode 保持绘制工具，框选不是可记忆的注释工具。
+			BackgroundColorMode = computeContrast(GetPenColor(stateMode), RGB(255, 255, 255)) >= 3 ? 0 : 1;
+			stateModeTransitionRevision.fetch_add(1, std::memory_order_release);
+		}
+	}
+	SyncDraw3State();
+	return true;
+}
+
+bool ChangeStateModeToMarqueeFromButton()
+{
+	{
+		std::scoped_lock lock(stateModeTransitionMutex);
+		if (stateMode.StateModeSelect == StateModeSelectEnum::IdtMarquee)
+		{
+			const auto mode = marqueeReturnMode.value_or(StateModeSelectEnum::IdtPen);
+			marqueeReturnMode.reset();
+			if (mode == StateModeSelectEnum::IdtSelection) ApplySelectionTransitionLocked();
+			else
+			{
+				stateMode.StateModeSelect = stateMode.StateModeSelectTarget = stateMode.StateModeSelectEcho = mode;
+				if (mode == StateModeSelectEnum::IdtPen || mode == StateModeSelectEnum::IdtEraser || mode == StateModeSelectEnum::IdtShape)
+					stateMode.lastAnnotationMode = mode;
+				BackgroundColorMode = mode == StateModeSelectEnum::IdtEraser ? 0
+					: computeContrast(GetPenColor(stateMode), RGB(255, 255, 255)) >= 3 ? 0 : 1;
+				stateModeTransitionRevision.fetch_add(1, std::memory_order_release);
+			}
+		}
+		else
+		{
+			// 从任何模式进入框选都先记录返回点。
+			marqueeReturnMode = stateMode.StateModeSelect == StateModeSelectEnum::IdtClickThrough
+				? StateModeSelectEnum::IdtPen : stateMode.StateModeSelect;
+			marqueeReturnEntryEpoch = stateModeTransitionRevision.load(std::memory_order_acquire);
+			stateMode.StateModeSelectTarget = StateModeSelectEnum::IdtMarquee;
+			stateMode.StateModeSelect = StateModeSelectEnum::IdtMarquee;
+			stateMode.StateModeSelectEcho = StateModeSelectEnum::IdtMarquee;
+			BackgroundColorMode = computeContrast(GetPenColor(stateMode), RGB(255, 255, 255)) >= 3 ? 0 : 1;
+			stateModeTransitionRevision.fetch_add(1, std::memory_order_release);
+		}
+	}
+	SyncDraw3State();
+	Inkeys::UI::Bar::RefreshToolState();
+	return true;
+}
+
 
 static bool SetShapeModeSelectImpl(ShapeModeSelectEnum shape,
 	const std::uint64_t* expectedRevision)

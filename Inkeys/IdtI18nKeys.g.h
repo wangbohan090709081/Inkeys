@@ -75,6 +75,7 @@ inline constexpr struct I18nKeyRoot
             {
                 const char* SelectLabel = "UI/Bar/MainButtons/SelectLabel";
                 const char* SelectClearLabel = "UI/Bar/MainButtons/SelectClearLabel";
+                const char* MarqueeLabel = "UI/Bar/MainButtons/MarqueeLabel";
                 const char* ClickThroughLabel = "UI/Bar/MainButtons/ClickThroughLabel";
                 const char* MoveLabel = "UI/Bar/MainButtons/MoveLabel";
                 const char* DrawLabel = "UI/Bar/MainButtons/DrawLabel";
