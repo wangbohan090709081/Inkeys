@@ -1804,6 +1804,8 @@ namespace Inkeys::Drawing::Draw3
 			appliedBridgeRevision = state.revision;
 
 			window.SetSelectionMode(state.selectionMode);
+			// 框选与选择位互斥：进入框选后左键由选区接管，不再平移画布。
+			window.SetMarqueeMode(state.marqueeSelect);
 			{
 				std::scoped_lock lock(presentationTargetMutex);
 				if (shortcutSelectionHandoffPending && window.SelectionMode() == bridge.Snapshot().selectionMode)

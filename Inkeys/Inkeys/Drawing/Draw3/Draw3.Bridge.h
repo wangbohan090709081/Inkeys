@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 
 #include "Draw3.SpeedEraser.h"
 #include "Draw3.WhiteboardModel.h"
@@ -195,10 +195,11 @@ namespace Inkeys::Drawing::Draw3::Bridge
 	}
 
 	// 白板的“移动”（Selection）模式才平移画布；桌面/PPT 的 Selection 仍是穿透的电脑操作。
+	// 框选模式独占左键做选区，必须优先于平移判断。
 	constexpr bool MoveModePansCanvas(
-		bool selectionMode, Workspace workspace) noexcept
+		bool selectionMode, Workspace workspace, bool marqueeSelect = false) noexcept
 	{
-		return selectionMode && workspace == Workspace::Whiteboard;
+		return selectionMode && !marqueeSelect && workspace == Workspace::Whiteboard;
 	}
 
 	constexpr bool PresentationInputSuppressed(
@@ -262,6 +263,8 @@ namespace Inkeys::Drawing::Draw3::Bridge
 		SpeedEraser::InputSettings eraserInputs;
 		CursorSettings cursorSettings;
 		bool selectionMode = true;
+		// 白板框选：与 selectionMode 互斥地占用左键鼠标，既不穿透也不平移画布。
+		bool marqueeSelect = false;
 		bool autoSaveEnabled = false;
 		std::uint32_t page = 0;
 		bool hasPage = false;

@@ -135,6 +135,10 @@ export namespace Inkeys::Drawing::Draw3
 		bool ReplaceShape(size_t index, const draw3::shapes::ShapeCommand& command);
 		// 清空当前 Canvas 的全部最终 Stroke；viewport 保持不变。
 		void ClearStrokes() noexcept;
+		// 框选整体拖动：把 points_ 的顶点按文档像素平移；只做几何替换，不改变身份。
+		bool TranslateStrokes(std::span<const size_t> indices, float dx, float dy);
+		// 同层位几何替换：不要求两侧都是图形，供普通笔迹平移/撤销重放使用。
+		bool ReplaceStrokeGeometry(size_t index, InkStroke replacement);
 
 	private:
 		friend class InkPage;

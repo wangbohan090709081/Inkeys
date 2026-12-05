@@ -63,6 +63,7 @@ module;
 #include "Draw3.PalmEraser.h"
 #include "Draw3.WhiteboardPattern.h"
 #include "Draw3.MouseInput.h"
+#include "Draw3.MarqueeInput.h"
 #include "Draw3.EraserCursor.h"
 
 #pragma comment(lib, "winmm.lib")
@@ -598,25 +599,82 @@ namespace Inkeys::Drawing::Draw3
 				if (redo ? !runtime.history.RedoLastUndone(operation.item) :
 					!runtime.history.UndoLastVisible(operation.item)) return false;
 			}
+			else if (!operation.batchItems.empty())
+			{
+				// 批量几何替换：一次拖动是单个原子操作，整组一起回退，任一失败都不落地。
+				if (operation.batchItems.size() != operation.batchBefore.size() ||
+					operation.batchItems.size() != operation.batchAfter.size()) return false;
+				struct BatchEntry { size_t strokeIndex; InkStroke stroke; };
+				std::vector<BatchEntry> entries;
+				entries.reserve(operation.batchItems.size());
+				CanvasRuntimeHistory history = runtime.history;
+				for (size_t i = 0; i < operation.batchItems.size(); ++i)
+				{
+					const RenderItemId id = operation.batchItems[i];
+					const auto& expected = redo ? operation.batchBefore[i] : operation.batchAfter[i];
+					const auto& replacement = redo ? operation.batchAfter[i] : operation.batchBefore[i];
+					const auto* target = history.Find(id);
+					if (!target || !target->visible || target->strokeIndex >= canvas.Strokes().size() ||
+						!expected || !replacement) return false;
+					const auto& current = canvas.Strokes()[target->strokeIndex];
+					if (static_cast<bool>(current.Shape()) != static_cast<bool>(expected->Shape())) return false;
+					InkStroke stroke = *replacement;
+					if (replacement->Shape())
+					{
+						if (!current.Shape() || !SameShapeSemantics(*current.Shape(),*expected->Shape())) return false;
+						auto shape = *replacement->Shape();
+						shape.revision = runtime.shapeRevisionAllocator.Next(shape.id,
+							std::max(shape.revision,current.Shape()->revision));
+						stroke = InkStroke(replacement->Style(),
+							std::vector<StoredInkPoint>(replacement->Points().begin(),replacement->Points().end()),
+							replacement->DebugTailSegmentStart(),std::move(shape));
+					}
+					auto footprint = BuildStrokeTileFootprint(stroke);
+					if (!stroke.IsValid() || !footprint) return false;
+					if (!history.UpdateItemGeometry(id,std::move(*footprint))) return false;
+					entries.push_back({ target->strokeIndex,std::move(stroke) });
+				}
+				for (auto& entry : entries)
+					if (!canvas.ReplaceStrokeGeometry(entry.strokeIndex,std::move(entry.stroke))) return false;
+				runtime.history = std::move(history);
+			}
 			else
 			{
 				const auto& expected = redo ? operation.before : operation.after;
 				const auto& replacement = redo ? operation.after : operation.before;
 				const auto& current = canvas.Strokes()[item->strokeIndex];
-				if (!item->visible || !expected || !replacement || !expected->Shape() || !replacement->Shape() ||
-					!current.Shape() || !SameShapeSemantics(*current.Shape(),*expected->Shape())) return false;
-				auto shape = *replacement->Shape();
-				shape.revision = runtime.shapeRevisionAllocator.Next(shape.id,
-					std::max(shape.revision,current.Shape()->revision));
-				InkStroke stroke(replacement->Style(),
-					std::vector<StoredInkPoint>(replacement->Points().begin(),replacement->Points().end()),
-					replacement->DebugTailSegmentStart(),std::move(shape));
-				auto footprint = BuildStrokeTileFootprint(stroke);
-				if (!stroke.IsValid() || !footprint) return false;
-				CanvasRuntimeHistory history = runtime.history;
-				if (!history.UpdateItemGeometry(operation.item,std::move(*footprint)) ||
-					!canvas.ReplaceStroke(item->strokeIndex,std::move(stroke))) return false;
-				runtime.history = std::move(history);
+				if (!item->visible || !expected || !replacement) return false;
+				if (replacement->Shape())
+				{
+					if (!expected->Shape() || !current.Shape() ||
+						!SameShapeSemantics(*current.Shape(),*expected->Shape())) return false;
+					auto shape = *replacement->Shape();
+					shape.revision = runtime.shapeRevisionAllocator.Next(shape.id,
+						std::max(shape.revision,current.Shape()->revision));
+					InkStroke stroke(replacement->Style(),
+						std::vector<StoredInkPoint>(replacement->Points().begin(),replacement->Points().end()),
+						replacement->DebugTailSegmentStart(),std::move(shape));
+					auto footprint = BuildStrokeTileFootprint(stroke);
+					if (!stroke.IsValid() || !footprint) return false;
+					CanvasRuntimeHistory history = runtime.history;
+					if (!history.UpdateItemGeometry(operation.item,std::move(*footprint)) ||
+						!canvas.ReplaceStroke(item->strokeIndex,std::move(stroke))) return false;
+					runtime.history = std::move(history);
+				}
+				else
+				{
+					// 普通笔迹没有 Shape 身份，走不做图形强校验的几何替换通道。
+					if (expected->Shape() || current.Shape()) return false;
+					InkStroke stroke(replacement->Style(),
+						std::vector<StoredInkPoint>(replacement->Points().begin(),replacement->Points().end()),
+						replacement->DebugTailSegmentStart(),std::nullopt);
+					auto footprint = BuildStrokeTileFootprint(stroke);
+					if (!stroke.IsValid() || !footprint) return false;
+					CanvasRuntimeHistory history = runtime.history;
+					if (!history.UpdateItemGeometry(operation.item,std::move(*footprint)) ||
+						!canvas.ReplaceStrokeGeometry(item->strokeIndex,std::move(stroke))) return false;
+					runtime.history = std::move(history);
+				}
 			}
 			if (redo) ++runtime.operationCursor; else --runtime.operationCursor;
 			runtime.rasterState = allocateToken();
@@ -843,8 +901,31 @@ namespace Inkeys::Drawing::Draw3
 			{
 				Json::Value v(Json::objectValue);
 				v["kind"] = static_cast<unsigned>(operation.kind); v["item"] = operation.item.index;
-				if (operation.before) v["before"] = WhiteboardStrokeJson(*operation.before);
-				if (operation.after) v["after"] = WhiteboardStrokeJson(*operation.after);
+				if (!operation.batchItems.empty())
+				{
+					// 批量几何替换（框选整体拖动）：整组存盘，items 与前后快照按下标对齐。
+					Json::Value items(Json::arrayValue);
+					for (const auto& id : operation.batchItems) items.append(id.index);
+					v["batchItems"] = std::move(items);
+					Json::Value before(Json::arrayValue), after(Json::arrayValue);
+					for (const auto& stroke : operation.batchBefore)
+					{
+						if (stroke) before.append(WhiteboardStrokeJson(*stroke));
+						else before.append(Json::Value(Json::nullValue));
+					}
+					for (const auto& stroke : operation.batchAfter)
+					{
+						if (stroke) after.append(WhiteboardStrokeJson(*stroke));
+						else after.append(Json::Value(Json::nullValue));
+					}
+					v["batchBefore"] = std::move(before);
+					v["batchAfter"] = std::move(after);
+				}
+				else
+				{
+					if (operation.before) v["before"] = WhiteboardStrokeJson(*operation.before);
+					if (operation.after) v["after"] = WhiteboardStrokeJson(*operation.after);
+				}
 				value["operations"].append(std::move(v));
 			}
 			value["redo"] = Json::Value(Json::arrayValue);
@@ -956,18 +1037,53 @@ namespace Inkeys::Drawing::Draw3
 					operation.item = runtime.history.Items()[v["item"].asUInt()].id;
 					if (operation.kind == CanvasOperationKind::Replace)
 					{
-						operation.before = WhiteboardStrokeFromJson(v["before"]);
-						operation.after = WhiteboardStrokeFromJson(v["after"]);
-						if (!operation.before || !operation.after || !operation.before->Shape() || !operation.after->Shape() ||
-							operation.before->Shape()->id != operation.after->Shape()->id ||
-							!canvas->Strokes()[runtime.history.Items()[operation.item.index].strokeIndex].Shape() ||
-							operation.before->Shape()->id != canvas->Strokes()[runtime.history.Items()[operation.item.index].strokeIndex].Shape()->id) return false;
+						if (v.isMember("batchItems"))
+						{
+							// 批量几何替换：items/前快照/后快照必须等长且逐项合法。
+							if (!v["batchItems"].isArray() || !v["batchBefore"].isArray() ||
+								!v["batchAfter"].isArray() ||
+								v["batchItems"].size() != v["batchBefore"].size() ||
+								v["batchItems"].size() != v["batchAfter"].size() ||
+								v["batchItems"].empty()) return false;
+							for (Json::ArrayIndex index = 0; index < v["batchItems"].size(); ++index)
+							{
+								if (!v["batchItems"][index].isUInt() ||
+									v["batchItems"][index].asUInt() >= runtime.history.Items().size()) return false;
+								const auto before = WhiteboardStrokeFromJson(v["batchBefore"][index]);
+								const auto after = WhiteboardStrokeFromJson(v["batchAfter"][index]);
+								if (!before || !after) return false;
+								const auto& stored = canvas->Strokes()[runtime.history.Items()[v["batchItems"][index].asUInt()].strokeIndex];
+								if (static_cast<bool>(stored.Shape()) != static_cast<bool>(before->Shape())) return false;
+								if (before->Shape() && (!after->Shape() ||
+									before->Shape()->id != after->Shape()->id ||
+									stored.Shape()->id != before->Shape()->id)) return false;
+								operation.batchItems.push_back(runtime.history.Items()[v["batchItems"][index].asUInt()].id);
+								operation.batchBefore.push_back(before);
+								operation.batchAfter.push_back(after);
+							}
+						}
+						else
+						{
+							operation.before = WhiteboardStrokeFromJson(v["before"]);
+							operation.after = WhiteboardStrokeFromJson(v["after"]);
+							if (!operation.before || !operation.after) return false;
+							const auto& stored = canvas->Strokes()[runtime.history.Items()[operation.item.index].strokeIndex];
+							if (static_cast<bool>(stored.Shape()) != static_cast<bool>(operation.before->Shape())) return false;
+							if (operation.before->Shape() && (!operation.after->Shape() ||
+								operation.before->Shape()->id != operation.after->Shape()->id ||
+								stored.Shape()->id != operation.before->Shape()->id)) return false;
+						}
 					}
 					else if (v.isMember("before") || v.isMember("after") || !appendItems.insert(operation.item.index).second) return false;
-					if (operation.before && operation.before->Shape())
-						runtime.shapeRevisionAllocator.Next(operation.before->Shape()->id,operation.before->Shape()->revision);
-					if (operation.after && operation.after->Shape())
-						runtime.shapeRevisionAllocator.Next(operation.after->Shape()->id,operation.after->Shape()->revision);
+					auto observeRevision = [&](const std::optional<InkStroke>& stroke)
+					{
+						if (stroke && stroke->Shape())
+							runtime.shapeRevisionAllocator.Next(stroke->Shape()->id,stroke->Shape()->revision);
+					};
+					observeRevision(operation.before);
+					observeRevision(operation.after);
+					for (const auto& stroke : operation.batchBefore) observeRevision(stroke);
+					for (const auto& stroke : operation.batchAfter) observeRevision(stroke);
 					runtime.operations.push_back(std::move(operation));
 				}
 				runtime.operationsInitialized = true;
@@ -16210,12 +16326,88 @@ namespace Inkeys::Drawing::Draw3
 		gestureContacts.reserve(kPreheatedStrokeCount);
 		CanvasPanInput canvasPan(gestureContacts, input_);
 		canvasPan.BindTouchpad(window_);
+
+		// 白板框选（矩形/套索）与选区整体拖动：接触被 Marquee 独占，不建笔、不擦除、不平移画布。
+		Marquee::Session marqueeSession;
+		std::vector<size_t> marqueeSelected;
+		Marquee::Box marqueeSelectionBoxDoc;
+		std::optional<ContactHandle> marqueeContact;
+		auto marqueeCanvas = [&]() -> InkCanvas*
+		{
+			const InkPage* page = document_ ? document_->PageAt(currentPageIndex_) : nullptr;
+			return page ? page->FindCanvas(kDefaultDeviceKey) : nullptr;
+		};
+		auto marqueeHits = [&](const Marquee::Box& box, const std::vector<Marquee::Point>& lasso, bool lassoMode) -> std::vector<size_t>
+		{
+			std::vector<size_t> hits;
+			InkCanvas* canvas = marqueeCanvas();
+			if (!canvas) return hits;
+			const InkViewport viewport = canvas->Viewport();
+			const Marquee::Box boxDoc{ box.left + viewport.x, box.top + viewport.y,
+				box.right + viewport.x, box.bottom + viewport.y };
+			std::vector<Marquee::Point> lassoDoc;
+			lassoDoc.reserve(lasso.size());
+			for (const Marquee::Point& point : lasso)
+				lassoDoc.push_back(Marquee::Point{ point.x + viewport.x, point.y + viewport.y });
+			const std::span<const InkStroke> strokes = canvas->Strokes();
+			for (size_t index = 0; index < strokes.size(); ++index)
+			{
+				const auto footprint = BuildStrokeTileFootprint(strokes[index]);
+				if (!footprint) continue;
+				const auto& bounds = footprint->pixelBounds;
+				const Marquee::Box item{ bounds.left, bounds.top, bounds.right, bounds.bottom };
+				const bool hit = lassoMode ? Marquee::PolygonIntersectsBox(lassoDoc, item)
+					: Marquee::BoxIntersects(boxDoc, item);
+				if (hit) hits.push_back(index);
+			}
+			return hits;
+		};
+		auto tryBeginMarquee = [&](ContactHandle handle) -> bool
+		{
+			if (!window_.MarqueeMode()) return false;
+			const InputDeviceType device = handle.record->DeviceType();
+			if (activeWorkspace != Bridge::Workspace::Whiteboard)
+			{
+				input_.DiscardUntilTerminal(handle);
+				return true;
+			}
+			if (device != InputDeviceType::MouseLeft)
+			{
+				// 框选独占左键：其它设备在框选模式下不产生墨迹。
+				input_.DiscardUntilTerminal(handle);
+				return true;
+			}
+			const ContactSnapshot down = handle.record->DownSnapshot();
+			const Marquee::Point anchor{ down.position.x, down.position.y };
+			marqueeContact = handle;
+			if (!marqueeSelected.empty() && !marqueeSelectionBoxDoc.Empty())
+			{
+				InkCanvas* canvas = marqueeCanvas();
+				const InkViewport viewport = canvas ? canvas->Viewport() : InkViewport{};
+				const float px = anchor.x + viewport.x;
+				const float py = anchor.y + viewport.y;
+				const Marquee::Box& sel = marqueeSelectionBoxDoc;
+				if (px >= sel.left && px <= sel.right && py >= sel.top && py <= sel.bottom)
+				{
+					marqueeSession.BeginDrag(anchor);
+					window_.RequestFullPresent();
+					return true;
+				}
+			}
+			// Shift 临时切成套索；否则矩形框选。
+			const bool lasso = (GetKeyState(VK_SHIFT) & 0x8000) != 0;
+			marqueeSelected.clear();
+			marqueeSelectionBoxDoc = {};
+			marqueeSession.BeginSelection(anchor, lasso);
+			window_.RequestFullPresent();
+			return true;
+		};
 		bool publishedDrawingActivity = false;
 		auto reconcileDrawingActivity = [&]() noexcept
 		{
 			// 移动模式的平移触点与旧 Selection 隔离触点一样是画布上的活动接触。
 			const bool activeNow = HasPhysicalContact(active) || input_.HasQuarantinedContacts() ||
-				canvasPan.HasContacts();
+				canvasPan.HasContacts() || marqueeSession.Active() || marqueeContact.has_value();
 			if (activeNow == publishedDrawingActivity) return;
 			publishedDrawingActivity = activeNow;
 			if (observer_.drawingActivityChanged)
@@ -18320,6 +18512,8 @@ namespace Inkeys::Drawing::Draw3
 					input_.DiscardUntilTerminal(handle);
 					return;
 				}
+				// 白板框选：输入归属在 Selection 之前分流，避免被当成平移或笔迹。
+				if (tryBeginMarquee(handle)) return;
 				// Selection：白板移动模式的 Touch/鼠标左键成为平移触点（不经建笔、不受多指书写开关限制）；
 				// 笔、鼠标右键、另一类设备及桌面/PPT 的 Selection 丢弃到终态。
 				if (window_.SelectionMode() && HandleSelectionDown(input_, handle, true, activeWorkspace,
@@ -18516,6 +18710,7 @@ namespace Inkeys::Drawing::Draw3
 				}
 			}
 		};
+
 
 		TimerPeriodController timerPeriod({ nullptr,
 			&BeginOneMillisecondTimerPeriod, &EndOneMillisecondTimerPeriod });
@@ -19698,9 +19893,26 @@ namespace Inkeys::Drawing::Draw3
 			if (!ApplyRuntimeJournalCpu(candidate,candidateRuntime,redo,allocateRasterStateToken)) return false;
 			// 失败候选也消耗修订号，重试不能复用已上传过的几何身份。
 			runtime.shapeRevisionAllocator = candidateRuntime.shapeRevisionAllocator;
-			const auto* nextItem = candidateRuntime.history.Find(operation.item);
-			std::vector<SignedTileCoordinate> tiles = previousItem->compositionTiles;
-			tiles.insert(tiles.end(),nextItem->compositionTiles.begin(),nextItem->compositionTiles.end());
+			// 批量替换要覆盖每一项的前后 footprint，否则未进 tile 的项不会被重绘。
+			std::vector<SignedTileCoordinate> tiles;
+			if (!operation.batchItems.empty())
+			{
+				for (const RenderItemId id : operation.batchItems)
+				{
+					const auto* beforeItem = runtime.history.Find(id);
+					const auto* afterItem = candidateRuntime.history.Find(id);
+					if (!beforeItem || !afterItem) return false;
+					tiles.insert(tiles.end(),beforeItem->compositionTiles.begin(),beforeItem->compositionTiles.end());
+					tiles.insert(tiles.end(),afterItem->compositionTiles.begin(),afterItem->compositionTiles.end());
+				}
+			}
+			else
+			{
+				const auto* nextItem = candidateRuntime.history.Find(operation.item);
+				if (!nextItem) return false;
+				tiles.insert(tiles.end(),previousItem->compositionTiles.begin(),previousItem->compositionTiles.end());
+				tiles.insert(tiles.end(),nextItem->compositionTiles.begin(),nextItem->compositionTiles.end());
+			}
 			std::sort(tiles.begin(),tiles.end()); tiles.erase(std::unique(tiles.begin(),tiles.end()),tiles.end());
 			const auto size = window_.Size(); const auto viewport = canvas->Viewport();
 			const HistoryCanvasIdentity identity{page->PageGuid(),kDefaultDeviceKey};
@@ -19742,7 +19954,155 @@ namespace Inkeys::Drawing::Draw3
 
 		#include "Draw3.ShapeRuntimeActions.inl"
 
-			auto undoCurrentPage = [&](RECT& frameDirty) -> bool
+			// 框选会话推进：Move/Up 只读快照；Up 时做命中测试或提交整体拖动。
+		auto commitMarqueeDrag = [&](RECT& dirty) -> bool
+		{
+			InkCanvas* canvas = marqueeCanvas();
+			if (!canvas || marqueeSelected.empty() || currentPageIndex_ >= pageRuntimeStates.size()) return false;
+			const Marquee::Point delta = marqueeSession.DragDelta();
+			if ((std::fabs)(delta.x) < 0.5f && (std::fabs)(delta.y) < 0.5f) return false;
+			auto& runtime = pageRuntimeStates[currentPageIndex_];
+			EnsureOperationJournal(runtime);
+			const std::span<const InkStroke> current = canvas->Strokes();
+			std::vector<size_t> indices;
+			std::vector<RenderItemId> ids;
+			const std::span<const RenderItemState> items = runtime.history.Items();
+			for (const size_t strokeIndex : marqueeSelected)
+			{
+				const auto found = std::find_if(items.begin(),items.end(),[strokeIndex](const RenderItemState& item)
+					{ return item.visible && item.strokeIndex == strokeIndex; });
+				if (found == items.end()) return false;
+				indices.push_back(strokeIndex);
+				ids.push_back(found->id);
+			}
+			InkCanvas candidate = *canvas;
+			if (!candidate.TranslateStrokes(indices,delta.x,delta.y)) return false;
+			CanvasOperation operation;
+			operation.kind = CanvasOperationKind::Replace;
+			operation.item = ids.front();
+			operation.batchItems = ids;
+			for (const size_t strokeIndex : indices)
+			{
+				operation.batchBefore.push_back(current[strokeIndex]);
+				operation.batchAfter.push_back(candidate.Strokes()[strokeIndex]);
+			}
+			runtime.operations.resize(runtime.operationCursor);
+			runtime.operations.push_back(std::move(operation));
+			if (!applyReplacementHistory(true,dirty))
+			{
+				runtime.operations.pop_back();
+				return false;
+			}
+			markPresentationMutation();
+			if (++currentContentRevision_ == 0) ++currentContentRevision_;
+			contentRevisionNeedsPresent = true;
+			if (observer_.currentPageContentChanged)
+				observer_.currentPageContentChanged(observer_.context,currentPageHasContent(),currentContentRevision_);
+			publishCurrentPageContent();
+			return true;
+		};
+		auto finishMarqueeSelection = [&]()
+		{
+			const bool lassoMode = marqueeSession.LassoMode();
+			const Marquee::Box box = marqueeSession.SelectionBox();
+			const std::vector<Marquee::Point>& path = marqueeSession.LassoPath();
+			marqueeSelected = marqueeHits(box,path,lassoMode);
+			InkCanvas* canvas = marqueeCanvas();
+			const InkViewport viewport = canvas ? canvas->Viewport() : InkViewport{};
+			marqueeSelectionBoxDoc = marqueeSelected.empty() ? Marquee::Box{}
+				: Marquee::Box{ box.left + viewport.x, box.top + viewport.y,
+					box.right + viewport.x, box.bottom + viewport.y };
+		};
+		auto stepMarquee = [&](RECT& dirty) -> bool
+		{
+			if (!marqueeContact) return false;
+			if (!window_.MarqueeMode() || activeWorkspace != Bridge::Workspace::Whiteboard)
+			{
+				input_.Recycle(*marqueeContact); marqueeContact.reset();
+				marqueeSession.Reset(); marqueeSelected.clear(); marqueeSelectionBoxDoc = {};
+				window_.RequestFullPresent();
+				return true;
+			}
+			ContactSnapshot snapshot{};
+			if (!input_.TryReadSnapshot(*marqueeContact,snapshot)) return false;
+			const Marquee::Point point{ snapshot.position.x,snapshot.position.y };
+			if (snapshot.phase == ContactPhase::Up || snapshot.phase == ContactPhase::Cancelled)
+			{
+				bool changed = false;
+				if (snapshot.phase == ContactPhase::Up)
+				{
+					marqueeSession.Move(point);
+					if (marqueeSession.Dragging()) changed = commitMarqueeDrag(dirty);
+					else { marqueeSession.End(); finishMarqueeSelection(); }
+				}
+				else marqueeSession.Reset();
+				input_.Recycle(*marqueeContact); marqueeContact.reset();
+				window_.RequestFullPresent();
+				return true;
+			}
+			if (snapshot.phase != ContactPhase::Move) return false;
+			if (!marqueeSession.Move(point)) return false;
+			// 拖动每帧只需重绘选区框；真实平移在 Up 时一次性提交。
+			window_.RequestFullPresent();
+			return true;
+		};
+		// 橙色圆点虚线：CPU 展开成短线段，由圆头笔帽形成圆点。
+		auto drawMarqueeOverlay = [&]()
+		{
+			if (!marqueeSession.Active()) return;
+			const Marquee::Session::Mode kind = marqueeSession.Kind();
+			if (kind == Marquee::Session::Mode::Drag && marqueeSelected.empty()) return;
+			InkCanvas* canvas = marqueeCanvas();
+			if (!canvas) return;
+			const InkViewport viewport = canvas->Viewport();
+			constexpr DirectX::XMFLOAT4 kOrange = { 1.0f, 0.55f, 0.1f, 1.0f };
+			constexpr float kDotRadius = 1.6f;
+			constexpr float kDotSpacing = 8.0f;
+			constexpr float kDotLength = 0.5f;
+			std::vector<ShapePrimitive> dots;
+			const float offsetX = kind == Marquee::Session::Mode::Drag ? viewport.x : 0.0f;
+			const float offsetY = kind == Marquee::Session::Mode::Drag ? viewport.y : 0.0f;
+			auto emitDots = [&](Marquee::Point a, Marquee::Point b)
+			{
+				const float dx = b.x - a.x, dy = b.y - a.y;
+				const float length = std::sqrt(dx * dx + dy * dy);
+				if (length <= 0.0f) return;
+				const float ux = dx / length, uy = dy / length;
+				for (float d = 0.0f; d < length; d += kDotSpacing)
+				{
+					const float x = a.x + ux * d - offsetX;
+					const float y = a.y + uy * d - offsetY;
+					dots.push_back(ShapePrimitive{ { x, y, kDotRadius, 0.0f },
+						{ x + ux * kDotLength, y + uy * kDotLength, 0.0f, 0.0f } });
+				}
+			};
+			if (kind == Marquee::Session::Mode::Lasso)
+			{
+				const std::vector<Marquee::Point>& path = marqueeSession.LassoPath();
+				for (size_t i = 1; i < path.size(); ++i) emitDots(path[i - 1],path[i]);
+				if (path.size() > 2) emitDots(path.back(),path.front());
+			}
+			else
+			{
+				Marquee::Box box = kind == Marquee::Session::Mode::Drag ? marqueeSelectionBoxDoc
+					: marqueeSession.SelectionBox();
+				if (kind == Marquee::Session::Mode::Drag)
+				{
+					// 拖动中的选区框跟随位移，否则只有笔迹在动、框留在原处。
+					const Marquee::Point delta = marqueeSession.DragDelta();
+					box = Marquee::Box{ box.left + delta.x, box.top + delta.y,
+						box.right + delta.x, box.bottom + delta.y };
+				}
+				if (box.Empty()) return;
+				const Marquee::Point topLeft{ box.left, box.top }, topRight{ box.right, box.top };
+				const Marquee::Point bottomRight{ box.right, box.bottom }, bottomLeft{ box.left, box.bottom };
+				emitDots(topLeft,topRight); emitDots(topRight,bottomRight);
+				emitDots(bottomRight,bottomLeft); emitDots(bottomLeft,topLeft);
+			}
+			if (dots.empty()) return;
+			renderer_.DrawDebugMarkerShapes(dots,ShapePrimitiveKind::SolidLine,kOrange,0.0f);
+		};
+		auto undoCurrentPage = [&](RECT& frameDirty) -> bool
 		{
 			const auto requestAuthoritativeRecovery = [&]()
 			{
@@ -22010,10 +22370,12 @@ namespace Inkeys::Drawing::Draw3
 			syncWhiteboardPattern(forceFullPresent);
 			publishWhiteboardViewport(); // 翻页/冷页视角恢复/TranslateViewport/工作区切换在命令处理后落到这里。
 			const bool navigationActive = canvasPan.Active() ||
+				marqueeSession.Active() || marqueeContact.has_value() ||
 				!debugProbeContacts.empty() ||
 				viewportRefreshPending || viewportRecoveryPending;
 			// Stop/终态可能发生在帧初计时器判定之后，进入等待前同步释放。
-			timerPeriod.SetSelectionMode(SelectionReleasesTimerPeriod(window_.SelectionMode(), canvasPan.Active()));
+			timerPeriod.SetSelectionMode(SelectionReleasesTimerPeriod(window_.SelectionMode(),
+				canvasPan.Active() || marqueeSession.Active() || marqueeContact.has_value()));
 			// 画布调试：板子/标记变化必须在 idle 判定之前并入 frameDirty，否则静止画布不会刷新它们。
 			RECT canvasDebugInjectedBounds = {};
 			bool canvasDebugInjected = false;
@@ -22159,6 +22521,8 @@ namespace Inkeys::Drawing::Draw3
 				runtime->movedThisFrame = consumeLatestSnapshot(*runtime);
 				hasEndedStroke = hasEndedStroke || runtime->ended;
 			}
+			// 框选会话：Move 只更新选区框，Up 才做命中/整组拖动提交。
+			stepMarquee(frameDirty);
 
 			size_t reconnectCandidateCount = static_cast<size_t>(std::count_if(
 				active.begin(), active.end(), [](const RuntimeStroke* runtime)
@@ -23313,6 +23677,7 @@ namespace Inkeys::Drawing::Draw3
 						}
 						for (const DrawingCursorVisual& visual : currentCursorVisuals)
 							renderer_.DrawTransientDrawingCursor(visual);
+						drawMarqueeOverlay();
 						if (canvasDebugOverlay && !canvasDebugGpuUnavailable && canvasDebugOptions_.load(
 							std::memory_order_acquire) == 3u)
 							drawCanvasDebugMarkers();

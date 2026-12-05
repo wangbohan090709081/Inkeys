@@ -1172,6 +1172,20 @@ namespace Inkeys::Drawing::Draw3
 		return mouseSelectionMode_.Selection();
 	}
 
+	bool WindowController::MarqueeMode() const noexcept
+	{
+		return marqueeMode_.load(std::memory_order_acquire);
+	}
+
+	void WindowController::SetMarqueeMode(bool enabled) noexcept
+	{
+		if (marqueeMode_.exchange(enabled, std::memory_order_acq_rel) == enabled) return;
+		// 框选与平移/穿透互斥，静止切换也要刷新光标与瞬态。
+		RequestDrawingCursorRender();
+		QueueSystemCursorRefresh();
+		RequestControlWake();
+	}
+
 	void WindowController::SetSelectionMode(bool enabled) noexcept
 	{
 		if (!mouseSelectionMode_.SetSelection(enabled))

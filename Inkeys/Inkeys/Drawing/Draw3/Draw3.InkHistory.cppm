@@ -182,6 +182,10 @@ export namespace Inkeys::Drawing::Draw3
 		CanvasOperationKind kind = CanvasOperationKind::Append;
 		RenderItemId item;
 		std::optional<InkStroke> before, after;
+		// 批量几何替换（框选整体拖动）：一次拖动视为一个原子操作，撤销/重做整组回退。
+		// 三个数组等长且按下标一一对应；非空时 item/before/after 只保留首项作为锚点。
+		std::vector<RenderItemId> batchItems;
+		std::vector<std::optional<InkStroke>> batchBefore, batchAfter;
 	};
 
 	// Render sidecar 管理绘制项可见性与 Tile；文档操作 journal 由页面 runtime 统一持有。

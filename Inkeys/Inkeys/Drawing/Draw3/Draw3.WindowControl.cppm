@@ -222,6 +222,9 @@ export namespace Inkeys::Drawing::Draw3
 		void SetSelectionMode(bool enabled) noexcept;
 		// 平移模式由选择位与已确认工作区派生；工作区确认回调前发布，不等待下一绘制帧。
 		bool CanvasPanMode() const noexcept;
+		// 白板框选模式：只决定左键归属，不改变工具、不穿透。
+		bool MarqueeMode() const noexcept;
+		void SetMarqueeMode(bool enabled) noexcept;
 		void SetCanvasPanWorkspace(bool whiteboard) noexcept;
 		bool AutoSaveEnabled() const noexcept;
 		void SetAutoSaveEnabled(bool enabled) noexcept;
@@ -441,6 +444,7 @@ export namespace Inkeys::Drawing::Draw3
 		uint64_t cursorMouseDiagnosticEvent_ = 0;
 		std::atomic<DrawingTool> activeTool_ = DrawingTool::Pen;
 		Detail::MouseSelectionModeState mouseSelectionMode_;
+		std::atomic<bool> marqueeMode_ = false;
 		std::atomic<bool> autoSaveEnabled_ = false;
 		std::atomic<bool> activationAllowed_ = false;
 		std::atomic<uint32_t> eraserWidthModeRevision_ = 0;

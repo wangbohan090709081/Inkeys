@@ -216,6 +216,53 @@ namespace Inkeys::Drawing::Draw3
 			candidate->style.strokeOpacity, 0}, {}, std::nullopt, std::move(candidate)));
 	}
 
+
+	bool InkCanvas::ReplaceStrokeGeometry(size_t index, InkStroke replacement)
+	{
+		if (index >= strokes_.size() || !replacement.IsValid()) return false;
+		const auto& existing = strokes_[index];
+		// 身份必须一一对应：图形按 id，普通笔迹按类型，避免把笔迹换成图形。
+		const bool bothShapes = existing.Shape() && replacement.Shape();
+		const bool neitherShape = !existing.Shape() && !replacement.Shape();
+		if (bothShapes ? existing.Shape()->id != replacement.Shape()->id : !neitherShape) return false;
+		if (!bothShapes && existing.Style().inkType != replacement.Style().inkType) return false;
+		strokes_[index] = std::move(replacement);
+		return true;
+	}
+
+	bool InkCanvas::TranslateStrokes(std::span<const size_t> indices, float dx, float dy)
+	{
+		if (!std::isfinite(dx) || !std::isfinite(dy) || (dx == 0.0f && dy == 0.0f)) return false;
+		// 先在候选副本里完成全部平移，全部合法后才换入，避免半途失败留下半个选区。
+		std::vector<InkStroke> candidates;
+		candidates.reserve(indices.size());
+		for (const size_t index : indices)
+		{
+			if (index >= strokes_.size()) return false;
+			const InkStroke& source = strokes_[index];
+			if (source.Shape())
+			{
+				auto object = *source.Shape();
+				object.transform.dx += dx;
+				object.transform.dy += dy;
+				if (++object.revision == 0) ++object.revision;
+				InkStroke moved({StoredInkType::Shape, object.style.strokeRgb, object.style.strokeOpacity, 0},
+					{}, std::nullopt, std::move(object));
+				if (!moved.IsValid()) return false;
+				candidates.push_back(std::move(moved));
+			}
+			else
+			{
+				std::vector<StoredInkPoint> points(source.Points().begin(), source.Points().end());
+				for (StoredInkPoint& point : points) { point.x += dx; point.y += dy; }
+				InkStroke moved(source.Style(), std::move(points), source.DebugTailSegmentStart(), std::nullopt);
+				if (!moved.IsValid()) return false;
+				candidates.push_back(std::move(moved));
+			}
+		}
+		for (size_t i = 0; i < indices.size(); ++i) strokes_[indices[i]] = std::move(candidates[i]);
+		return true;
+	}
 	void InkCanvas::ClearStrokes() noexcept
 	{
 		strokes_.clear();
