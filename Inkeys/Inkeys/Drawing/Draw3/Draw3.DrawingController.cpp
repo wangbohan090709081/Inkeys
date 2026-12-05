@@ -16334,7 +16334,7 @@ namespace Inkeys::Drawing::Draw3
 		std::optional<ContactHandle> marqueeContact;
 		auto marqueeCanvas = [&]() -> InkCanvas*
 		{
-			const InkPage* page = document_ ? document_->PageAt(currentPageIndex_) : nullptr;
+			InkPage* page = document_ ? document_->PageAt(currentPageIndex_) : nullptr;
 			return page ? page->FindCanvas(kDefaultDeviceKey) : nullptr;
 		};
 		auto marqueeHits = [&](const Marquee::Box& box, const std::vector<Marquee::Point>& lasso, bool lassoMode) -> std::vector<size_t>
