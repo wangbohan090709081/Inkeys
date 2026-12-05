@@ -1,4 +1,4 @@
-﻿// 坐标与函数预设：以 start..end 矩形定义域与值域，采样成折线部件。
+// 坐标与函数预设：以 start..end 矩形定义域与值域，采样成折线部件。
 // 在 shape_core.cpp 的私有命名空间中引入；所有图形只产生 Polyline 部件，
 // 复用既有的命中测试、渲染与序列化路径，不新增 Kind 或参数变体。
 struct CoordinateBounds
@@ -160,25 +160,34 @@ bool ExpandCoordinateFunction(const Construction& c, const ShapeStyle& style, Sh
 	}
 	case PresetKind::Hyperbola:
 	{
-		const double a = double(w) * .15;
-		const double bAxis = double(h) * .25;
-		const double limit = std::acosh(std::max(1.05, (double(w) * .5) / a));
+		// 标准式 x²/a² - y²/b² = 1：a 取定义域半宽的 3/20，b 由“右端点恰好落在值域边界”反解，
+		// 这样曲线在 box 内自然收束，不需要钳制 y——旧实现用固定 b 再 clamp，两端被压成水平直线。
+		const double halfW = double(w) * .5;
+		const double a = halfW * .3;
+		const double bAxis = (double(h) * .5) * a / std::sqrt((std::max)(halfW * halfW - a * a, 1e-6));
+		const double limit = std::acosh((std::max)(halfW / a, 1.0001));
+		// x²/a² - y²/b² = 1 的两支：每支由上下两段弧组成，共 4 条折线。
 		const size_t count = CoordinateSamples(w, tolerance);
-		std::vector<Vec2> right, left;
-		right.reserve(count);
-		left.reserve(count);
-		for (size_t i = 0; i < count; ++i)
+		for (int branch = 0; branch < 2; ++branch)
 		{
-			const double u = count > 1 ? static_cast<double>(i) / static_cast<double>(count - 1) : 0.0;
-			const double t = -limit + 2.0 * limit * u;
-			const double dx = a * std::cosh(t);
-			const double dy = bAxis * std::sinh(t);
-			const float y = static_cast<float>(std::clamp(double(cy) + dy, double(box.t), double(box.b)));
-			right.push_back({ static_cast<float>(cx + dx), y });
-			left.push_back({ static_cast<float>(cx - dx), y });
+			const double signX = branch == 0 ? 1.0 : -1.0;
+			for (int half = 0; half < 2; ++half)
+			{
+				const double signY = half == 0 ? -1.0 : 1.0;
+				std::vector<Vec2> arc;
+				arc.reserve(count);
+				for (size_t i = 0; i < count; ++i)
+				{
+					const double u = count > 1 ? static_cast<double>(i) / static_cast<double>(count - 1) : 0.0;
+					const double t = limit * u;
+					const double dx = a * std::cosh(t);
+					const double dy = bAxis * std::sinh(t);
+					arc.push_back({ static_cast<float>(cx + signX * dx),
+						static_cast<float>(cy + signY * dy) });
+				}
+				AddPolylinePart(out, std::move(arc));
+			}
 		}
-		AddPolylinePart(out, std::move(right));
-		AddPolylinePart(out, std::move(left));
 		break;
 	}
 	case PresetKind::Sine:
