@@ -16366,7 +16366,8 @@ namespace Inkeys::Drawing::Draw3
 		{
 			if (!window_.MarqueeMode()) return false;
 			const InputDeviceType device = handle.record->DeviceType();
-			if (activeWorkspace != Bridge::Workspace::Whiteboard)
+			// 框选同时服务白板与桌面批注；仅 PPT 放映态不接管输入。
+			if (activeWorkspace == Bridge::Workspace::Presentation)
 			{
 				input_.DiscardUntilTerminal(handle);
 				return true;
@@ -20016,7 +20017,7 @@ namespace Inkeys::Drawing::Draw3
 		auto stepMarquee = [&](RECT& dirty) -> bool
 		{
 			if (!marqueeContact) return false;
-			if (!window_.MarqueeMode() || activeWorkspace != Bridge::Workspace::Whiteboard)
+			if (!window_.MarqueeMode() || activeWorkspace == Bridge::Workspace::Presentation)
 			{
 				input_.Recycle(*marqueeContact); marqueeContact.reset();
 				marqueeSession.Reset(); marqueeSelected.clear(); marqueeSelectionBoxDoc = {};
