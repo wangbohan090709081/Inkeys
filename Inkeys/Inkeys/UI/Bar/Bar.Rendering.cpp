@@ -801,6 +801,7 @@ bool BarUIRendering::PrepareFrameLighting(double animationDtSeconds, POINT layou
 	case StateModeSelectEnum::IdtShape: desiredPrimaryAnchor = BarBorderPrimaryAnchorEnum::Geometry; break;
 	case StateModeSelectEnum::IdtSelection: desiredPrimaryAnchor = BarBorderPrimaryAnchorEnum::Select; break;
 	case StateModeSelectEnum::IdtClickThrough: desiredPrimaryAnchor = BarBorderPrimaryAnchorEnum::Pierce; break;
+	case StateModeSelectEnum::IdtMarquee: desiredPrimaryAnchor = BarBorderPrimaryAnchorEnum::Select; break;
 	default: break;
 	}
 	size_t anchor = static_cast<size_t>(desiredPrimaryAnchor);

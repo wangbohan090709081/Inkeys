@@ -626,6 +626,30 @@ void BarButtonSetClass::PresetInitialization()
 		preset[(int)BarButtonPresetEnum::Pierce] = obj;
 	}
 
+	// 白板框选：只进入白板运行时列表，复用选择图标与紧凑标签。
+	{
+		mainMarqueeButton = std::make_shared<BarButtonClass>();
+		auto* obj = mainMarqueeButton.get();
+		obj->size = BarButtonSizeEnum::twoTwo;
+		obj->preset = BarButtonPresetEnum::Marquee;
+		obj->hide = true;
+		obj->userVisible = true;
+		obj->name.Initialization(0.0, 0.0, 0.0, 0.0,
+			IW(I18nKey.UI.Bar.MainButtons.MarqueeLabel), 0.0);
+		obj->name.enable.Initialization(true);
+		obj->button.Initialization(0.0, 0.0, 0.0, 0.0, 4.0, 4.0, nullopt, defaultButtonFill, nullopt);
+		obj->button.enable.Initialization(true);
+		obj->icon.Initialization(0.0, 0.0, defaultIconColor, nullopt);
+		obj->icon.InitializationFromResource(L"UI", L"barSelect");
+		obj->icon.enable.Initialization(true);
+		obj->clickFunc = []
+			{
+				if (!ChangeStateModeToMarqueeFromButton()) Inkeys::UI::Bar::Haptics::RejectButtonAction();
+			};
+		obj->state = &barButtonState[(int)BarButtonPresetEnum::Marquee];
+		preset[(int)BarButtonPresetEnum::Marquee] = obj;
+	}
+
 	// 画布调试可视化：默认隐藏，画布调试开启时由统一主栏投影显示。
 	{
 		mainCanvasDebugButton = std::make_shared<BarButtonClass>();
@@ -1023,6 +1047,12 @@ void BarButtonSetClass::ApplyMainPresentationLocked(const StateModeClass& stateM
 		case BarButtonPresetEnum::Select:
 			state = selection && !canvasDebugVisual ? BarWidgetState::Selected : BarWidgetState::None;
 			break;
+		case BarButtonPresetEnum::Marquee:
+			// 框选只存在于白板，桌面/PPT 不占用主栏位置。
+			hide = !whiteboard;
+			state = !canvasDebugVisual && stateMode.StateModeSelect == StateModeSelectEnum::IdtMarquee
+				? BarWidgetState::Selected : BarWidgetState::None;
+			break;
 		case BarButtonPresetEnum::Draw:
 			state = !canvasDebugVisual && stateMode.StateModeSelect == StateModeSelectEnum::IdtPen ? BarWidgetState::Selected : BarWidgetState::None;
 			break;
@@ -1088,6 +1118,7 @@ void BarButtonSetClass::ApplyMainPresentationLocked(const StateModeClass& stateM
 	for (const auto& divider : boundaryDividers) apply(divider.get());
 	apply(moreButton.get()); apply(mainRedoButton.get()); apply(mainPierceButton.get());
 	apply(mainCanvasDebugButton.get());
+	apply(mainMarqueeButton.get());
 	barUISet.barState.recallAttribute = recall.popupOpen;
 	// 内容仍从当前动画值过渡；同目标不会重启文字或图标动画。
 	// 长标签换行由语言资源指定，翻译调整不再依赖英文原文匹配。
@@ -1644,6 +1675,16 @@ void BarButtonSetClass::Load()
 			});
 		if (clean != activeButtons.end()) insertAt = clean + 1;
 		activeButtons.insert(insertAt, mainCanvasDebugButton);
+	}
+	if (mainMarqueeButton)
+	{
+		// 紧邻定格/穿透列：框选是白板内的输入模式，与它们同属视图操作。
+		const auto freeze = std::find_if(activeButtons.begin(), activeButtons.end(),
+			[](const shared_ptr<BarButtonClass>& button)
+			{
+				return button && button->preset == BarButtonPresetEnum::Freeze;
+			});
+		if (freeze != activeButtons.end()) activeButtons.insert(freeze, mainMarqueeButton);
 	}
 	if (mainPierceButton)
 	{

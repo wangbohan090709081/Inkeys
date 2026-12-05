@@ -2850,6 +2850,8 @@ if (stateMode.StateModeSelect == StateModeSelectEnum::IdtPen)
 			AnchorHiddenButton(BarButtonPresetEnum::Pierce, BarButtonPresetEnum::Freeze);
 			// 画布调试按钮隐藏时收拢到前一可见成员，显示时从该处展开。
 			AnchorHiddenButton(BarButtonPresetEnum::CanvasDebug, BarButtonPresetEnum::CanvasDebug);
+			// 框选按钮只在白板可见，收起时跟随定格列。
+			AnchorHiddenButton(BarButtonPresetEnum::Marquee, BarButtonPresetEnum::Freeze);
 			AnchorHiddenButton(BarButtonPresetEnum::EndShow, BarButtonPresetEnum::Freeze);
 		}
 		presentationLock.unlock();

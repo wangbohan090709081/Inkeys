@@ -27,6 +27,7 @@ enum class BarButtonPresetEnum : int
 	Divider,
 
 	Select,
+	Marquee,
 	Draw,
 	Eraser,
 	Geometry,
@@ -124,7 +125,7 @@ public:
 	// 新增英文长标签使用两行，局部缩小字号，不改变现有按钮网格。
 	double LabelFontSize(double standardFontSize) const
 	{
-		return (preset == BarButtonPresetEnum::Select || preset == BarButtonPresetEnum::Pierce)
+		return (preset == BarButtonPresetEnum::Select || preset == BarButtonPresetEnum::Marquee || preset == BarButtonPresetEnum::Pierce)
 			&& (compactMultilineLabel || name.content.GetVal().find(L'\n') != wstring::npos)
 			? 9.0 : standardFontSize;
 	}
@@ -342,6 +343,8 @@ std::vector<Inkeys::BarExtensionButtonLayoutEntry> NormalizeExtensionZone(
 		shared_ptr<BarButtonClass> mainPierceButton;
 		// 画布调试可视化入口：运行时插在 A1 工具之后，仅画布调试开启时可见，不进入 FixedButtonsA1。
 		shared_ptr<BarButtonClass> mainCanvasDebugButton;
+		// 白板框选入口：与穿透并列的运行时按钮，仅白板可见，不注册持久化 ID。
+		shared_ptr<BarButtonClass> mainMarqueeButton;
 		mutable mutex moreSnapshotMutex;
 		BarMoreButtonSnapshotClass moreSnapshot;
 		mutex legacyOrderMutex;
