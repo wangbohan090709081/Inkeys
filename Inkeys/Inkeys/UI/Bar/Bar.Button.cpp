@@ -1048,8 +1048,8 @@ void BarButtonSetClass::ApplyMainPresentationLocked(const StateModeClass& stateM
 			state = selection && !canvasDebugVisual ? BarWidgetState::Selected : BarWidgetState::None;
 			break;
 		case BarButtonPresetEnum::Marquee:
-			// 框选只存在于白板，桌面/PPT 不占用主栏位置。
-			hide = !whiteboard;
+			// 框选同时服务白板与桌面批注，PPT 放映态不占用主栏位置。
+			hide = presentation;
 			state = !canvasDebugVisual && stateMode.StateModeSelect == StateModeSelectEnum::IdtMarquee
 				? BarWidgetState::Selected : BarWidgetState::None;
 			break;
