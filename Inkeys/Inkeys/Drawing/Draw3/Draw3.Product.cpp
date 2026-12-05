@@ -201,6 +201,8 @@ namespace Inkeys::Drawing::Draw3
 		merged.eraserInputs = state.eraserInputs;
 		merged.cursorSettings = state.cursorSettings;
 		merged.selectionMode = state.selectionMode;
+		// 框选位与选择位同代发布；漏掉它会让 SetMarqueeMode 永远收到 false，左键继续当笔。
+		merged.marqueeSelect = state.marqueeSelect;
 		merged.autoSaveEnabled = state.autoSaveEnabled;
 		productHost.PublishState(merged);
 	}
