@@ -72,6 +72,7 @@
       {
         "SelectLabel": "Auswahl",
         "SelectClearLabel": "Auswahl\n(Leeren)",
+        "MarqueeLabel": "Rahmenauswahl",
         "ClickThroughLabel": "Durch-\nklicken",
         "MoveLabel": "Bewegen",
         "DrawLabel": "Zeichnen",

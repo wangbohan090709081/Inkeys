@@ -72,6 +72,7 @@
       {
         "SelectLabel": "Выбор",
         "SelectClearLabel": "Выбор\n(стереть)",
+        "MarqueeLabel": "Выделение рамкой",
         "ClickThroughLabel": "Пропуск\nкликов",
         "MoveLabel": "Сдвиг",
         "DrawLabel": "Перо",

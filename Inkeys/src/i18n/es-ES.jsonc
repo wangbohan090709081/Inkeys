@@ -72,6 +72,7 @@
       {
         "SelectLabel": "Selección",
         "SelectClearLabel": "Elegir\n(Borrar)",
+        "MarqueeLabel": "Selección por área",
         "ClickThroughLabel": "Paso de\nclics",
         "MoveLabel": "Mover",
         "DrawLabel": "Dibujar",

@@ -72,6 +72,7 @@
       {
         "SelectLabel": "選擇",
         "SelectClearLabel": "選擇(清空)",
+        "MarqueeLabel": "框選",
         "ClickThroughLabel": "穿透",
         "MoveLabel": "拖動",
         "DrawLabel": "繪製",

@@ -72,6 +72,7 @@
       {
         "SelectLabel": "Seleziona",
         "SelectClearLabel": "Seleziona\n(svuota)",
+        "MarqueeLabel": "Selezione area",
         "ClickThroughLabel": "Clic\npassanti",
         "MoveLabel": "Sposta",
         "DrawLabel": "Disegna",

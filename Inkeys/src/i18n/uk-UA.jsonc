@@ -72,6 +72,7 @@
       {
         "SelectLabel": "Вибір",
         "SelectClearLabel": "Вибір\n(очистити)",
+        "MarqueeLabel": "Виділення рамкою",
         "ClickThroughLabel": "На-\nскрізь",
         "MoveLabel": "Рух",
         "DrawLabel": "Малювання",

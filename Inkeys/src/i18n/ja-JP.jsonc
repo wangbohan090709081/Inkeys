@@ -72,6 +72,7 @@
       {
         "SelectLabel": "選択",
         "SelectClearLabel": "消去・選択",
+        "MarqueeLabel": "範囲選択",
         "ClickThroughLabel": "透過",
         "MoveLabel": "移動",
         "DrawLabel": "描画",

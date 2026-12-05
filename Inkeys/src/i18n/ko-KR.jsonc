@@ -72,6 +72,7 @@
       {
         "SelectLabel": "선택",
         "SelectClearLabel": "비우고 선택",
+        "MarqueeLabel": "영역 선택",
         "ClickThroughLabel": "통과",
         "MoveLabel": "이동",
         "DrawLabel": "그리기",
